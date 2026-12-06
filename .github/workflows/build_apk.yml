@@ -25,21 +25,28 @@ jobs:
 
       - name: Backup custom Android files
         run: |
-          mkdir -p /tmp/custom_android
-          cp android/app/src/main/AndroidManifest.xml /tmp/custom_android/
-          cp -r android/app/src/main/kotlin /tmp/custom_android/
+          mkdir -p /tmp/aura_backup
+          cp android/app/src/main/AndroidManifest.xml /tmp/aura_backup/
+          cp -r android/app/src/main/kotlin /tmp/aura_backup/
 
-      - name: Generate missing Android Gradle files
+      - name: Prepare clean Android project
         run: |
+          rm -rf android
           flutter create --platforms=android --org com.example --project-name aura_launcher .
-          cp /tmp/custom_android/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          cp /tmp/aura_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           rm -rf android/app/src/main/kotlin
-          cp -r /tmp/custom_android/kotlin android/app/src/main/kotlin
+          cp -r /tmp/aura_backup/kotlin android/app/src/main/kotlin
 
       - name: Ensure minSdk 23
         run: |
-          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/g' android/app/build.gradle.kts 2>/dev/null || true
-          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/g' android/app/build.gradle 2>/dev/null || true
+          python3 -c '
+import glob
+for p in glob.glob("android/app/build.gradle*"):
+    s = open(p).read()
+    s = s.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
+    s = s.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 23")
+    open(p, "w").write(s)
+'
 
       - name: Install dependencies
         run: flutter pub get
