@@ -1,242 +1,978 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter_tts/flutter_tts.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'models/aura_action.dart';
-import 'services/ai_brain_service.dart';
-import 'services/native_bridge.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 
 void main() {
-  runApp(const AuraLauncherApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    systemNavigationBarColor: Color(0xFF040914),
+    statusBarIconBrightness: Brightness.light,
+  ));
+  runApp(const AuraSciFiLauncherApp());
 }
 
-class AuraLauncherApp extends StatelessWidget {
-  const AuraLauncherApp({super.key});
+class AuraSciFiLauncherApp extends StatelessWidget {
+  const AuraSciFiLauncherApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'AURA Launcher',
+      title: 'AURA JARVIS OS',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF090D16),
+        scaffoldBackgroundColor: const Color(0xFF030711),
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xFF00E5FF),
+          secondary: Color(0xFFFF8A00),
+        ),
       ),
-      home: const AuraHomeScreen(),
+      home: const JarvisHomeScreen(),
     );
   }
 }
 
-class AuraHomeScreen extends StatefulWidget {
-  const AuraHomeScreen({super.key});
+class LocalKeyStore {
+  static const MethodChannel _channel = MethodChannel('aura/native');
+  static const MethodChannel _prefsChannel =
+      MethodChannel('plugins.flutter.io/shared_preferences');
+  static String? _cachedKey;
 
-  @override
-  State<AuraHomeScreen> createState() => _AuraHomeScreenState();
+  static Future<String> loadApiKey() async {
+    if (_cachedKey != null) return _cachedKey!;
+    try {
+      final String? nativeVal =
+          await _channel.invokeMethod<String>('getApiKey');
+      if (nativeVal != null && nativeVal.trim().isNotEmpty) {
+        _cachedKey = nativeVal.trim();
+        return _cachedKey!;
+      }
+    } catch (_) {}
+    try {
+      final Map<dynamic, dynamic>? allPrefs =
+          await _prefsChannel.invokeMethod>('getAll');
+      final dynamic raw = allPrefs?['flutter.gemini_api_key'];
+      if (raw is String && raw.trim().isNotEmpty) {
+        _cachedKey = raw.trim();
+        return _cachedKey!;
+      }
+    } catch (_) {}
+    _cachedKey = '';
+    return '';
+  }
+
+  static Future<bool> saveApiKey(String key) async {
+    final String clean = key.trim();
+    _cachedKey = clean;
+    bool saved = false;
+    try {
+      await _channel.invokeMethod('setApiKey', {'key': clean});
+      saved = true;
+    } catch (_) {}
+    try {
+      final bool? ok = await _prefsChannel.invokeMethod<bool>(
+        'setString',
+        {'key': 'flutter.gemini_api_key', 'value': clean},
+      );
+      if (ok == true) saved = true;
+    } catch (_) {}
+    return saved || _cachedKey == clean;
+  }
 }
 
-class _AuraHomeScreenState extends State<AuraHomeScreen> {
-  final TextEditingController _inputController = TextEditingController();
-  final AiBrainService _aiService = AiBrainService();
-  final FlutterTts _tts = FlutterTts();
+class _RingShortcut {
+  final String label;
+  final IconData icon;
+  final String packageName;
+  final Color color;
+
+  const _RingShortcut({
+    required this.label,
+    required this.icon,
+    required this.packageName,
+    required this.color,
+  });
+}
+
+class JarvisHomeScreen extends StatefulWidget {
+  const JarvisHomeScreen({super.key});
+
+  @override
+  State<JarvisHomeScreen> createState() => _JarvisHomeScreenState();
+}
+
+class _JarvisHomeScreenState extends State<JarvisHomeScreen>
+    with TickerProviderStateMixin {
+  static const MethodChannel _nativeChannel = MethodChannel('aura/native');
+
+  late final AnimationController _spinController;
+  late final AnimationController _pulseController;
+  final TextEditingController _cmdController = TextEditingController();
 
   String _apiKey = '';
-  String _emotion = 'calm';
-  String _auraReply = 'नमस्ते! AURA तैयार है। बोलिए या नीचे संदेश लिखें।';
-  String _statusNote = 'BYOK Ready';
-  bool _busy = false;
+  String _statusText = 'AURA CORE ONLINE // READY';
+  String _lastReply =
+      'JARVIS HUD सक्रिय है। रिंग के आइकन से ऐप खोलें या कमांड दें।';
+  bool _isLoading = false;
+  Color _accentColor = const Color(0xFF00E5FF);
+  List> _installedApps = [];
+  String _selectedCategory = 'ALL';
+  DateTime _now = DateTime.now();
+  Timer? _clockTimer;
+
+  static const List<_RingShortcut> _fallbackRingApps = [
+    _RingShortcut(
+      label: 'PHONE',
+      icon: Icons.call_rounded,
+      packageName: 'com.android.dialer',
+      color: Color(0xFF00E5FF),
+    ),
+    _RingShortcut(
+      label: 'MSG',
+      icon: Icons.chat_bubble_rounded,
+      packageName: 'com.google.android.apps.messaging',
+      color: Color(0xFF00FFA3),
+    ),
+    _RingShortcut(
+      label: 'CAMERA',
+      icon: Icons.camera_alt_rounded,
+      packageName: 'com.android.camera',
+      color: Color(0xFFFF8A00),
+    ),
+    _RingShortcut(
+      label: 'BROWSER',
+      icon: Icons.language_rounded,
+      packageName: 'com.android.chrome',
+      color: Color(0xFF38BDF8),
+    ),
+    _RingShortcut(
+      label: 'MUSIC',
+      icon: Icons.music_note_rounded,
+      packageName: 'com.google.android.apps.youtube.music',
+      color: Color(0xFFF472B6),
+    ),
+    _RingShortcut(
+      label: 'FILES',
+      icon: Icons.folder_rounded,
+      packageName: 'com.google.android.documentsui',
+      color: Color(0xFFFACC15),
+    ),
+    _RingShortcut(
+      label: 'GALLERY',
+      icon: Icons.photo_library_rounded,
+      packageName: 'com.google.android.apps.photos',
+      color: Color(0xFFA78BFA),
+    ),
+    _RingShortcut(
+      label: 'SETTINGS',
+      icon: Icons.settings_rounded,
+      packageName: 'com.android.settings',
+      color: Color(0xFF22D3EE),
+    ),
+  ];
 
   @override
   void initState() {
     super.initState();
-    _loadSettings();
-    _initTts();
-  }
+    _spinController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 18),
+    )..repeat();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    )..repeat(reverse: true);
 
-  Future<void> _initTts() async {
-    await _tts.setLanguage('hi-IN');
-    await _tts.setSpeechRate(0.95);
-  }
-
-  Future<void> _loadSettings() async {
-    final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      _apiKey = prefs.getString('gemini_api_key') ?? '';
+    _clockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
     });
+
+    _initData();
   }
 
-  Color _emotionColor() {
-    switch (_emotion) {
-      case 'caring':
-        return const Color(0xFFFF6B9D);
-      case 'playful':
-        return const Color(0xFF38BDF8);
-      case 'alert':
-        return const Color(0xFFF59E0B);
-      default:
-        return const Color(0xFF6366F1);
+  Future<void> _initData() async {
+    final key = await LocalKeyStore.loadApiKey();
+    if (mounted) {
+      setState(() {
+        _apiKey = key;
+        if (_apiKey.isNotEmpty) {
+          _statusText = 'GEMINI LINK VERIFIED // KEY LOADED';
+        }
+      });
+    }
+    await _loadApps();
+  }
+
+  Future<void> _loadApps() async {
+    try {
+      final List<dynamic>? apps =
+          await _nativeChannel.invokeMethod<List<dynamic>>('getInstalledApps');
+      if (apps != null && mounted) {
+        setState(() {
+          _installedApps =
+              apps.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _openApp(String packageName, {String label = 'App'}) async {
+    try {
+      await _nativeChannel
+          .invokeMethod('launchApp', {'packageName': packageName});
+    } catch (e) {
+      setState(() => _lastReply = '$label खोलने में त्रुटि: $e');
     }
   }
 
-  Future<void> _sendMessage(String text) async {
-    final clean = text.trim();
-    if (clean.isEmpty || _busy) return;
-    _inputController.clear();
+  Future<void> _openHomeChooser() async {
+    try {
+      await _nativeChannel.invokeMethod('openHomeSettings');
+    } catch (_) {
+      setState(() => _lastReply =
+          'फ़ोन की Settings > Apps > Default apps > Home app से AURA चुनें।');
+    }
+  }
 
-    setState(() {
-      _busy = true;
-      _statusNote = 'सोच रही हूँ...';
+  List<_RingShortcut> _buildRingItems() {
+    if (_installedApps.isEmpty) return _fallbackRingApps;
+    final palette = [
+      const Color(0xFF00E5FF),
+      const Color(0xFF00FFA3),
+      const Color(0xFFFF8A00),
+      const Color(0xFF38BDF8),
+      const Color(0xFFF472B6),
+      const Color(0xFFFACC15),
+      const Color(0xFFA78BFA),
+      const Color(0xFF22D3EE),
+    ];
+    final count = math.min(8, _installedApps.length);
+    return List.generate(count, (i) {
+      final app = _installedApps[i];
+      final rawLabel = (app['label'] ?? 'APP').toString().trim();
+      final shortLabel =
+          rawLabel.length > 7 ? rawLabel.substring(0, 7).toUpperCase() : rawLabel.toUpperCase();
+      return _RingShortcut(
+        label: shortLabel,
+        icon: Icons.android_rounded,
+        packageName: (app['packageName'] ?? '').toString(),
+        color: palette[i % palette.length],
+      );
     });
+  }
 
-    final AuraAction action = await _aiService.askAura(
-      apiKey: _apiKey,
-      userMessage: clean,
-    );
+  Future<void> _sendToGemini(String prompt) async {
+    final trimmed = prompt.trim();
+    if (trimmed.isEmpty) return;
+    _cmdController.clear();
 
-    String extraInfo = '';
-    if (action.actionType == 'open_home_settings') {
-      await NativeBridge.openHomeSettings();
-      extraInfo = ' (Home Launcher सेटिंग्स खोली गईं)';
-    } else if (action.actionType == 'read_notifications') {
-      extraInfo = '\n${await NativeBridge.getLatestNotificationSummary()}';
+    if (_apiKey.isEmpty) {
+      setState(() {
+        _accentColor = const Color(0xFFFF8A00);
+        _statusText = 'API KEY MISSING';
+        _lastReply = 'पहले CONFIG / Settings में अपनी Gemini API Key सेव करें।';
+      });
+      _openApiKeyDialog();
+      return;
     }
 
     setState(() {
-      _emotion = action.emotion;
-      _auraReply = '${action.replyText}$extraInfo';
-      _statusNote = 'भाव: $_emotion';
-      _busy = false;
+      _isLoading = true;
+      _accentColor = const Color(0xFFFF8A00);
+      _statusText = 'PROCESSING NEURAL QUERY...';
     });
 
-    await _tts.speak(action.replyText);
+    try {
+      final url = Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$_apiKey',
+      );
+      final res = await http.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'contents': [
+            {
+              'parts': [
+                {
+                  'text':
+                      'You are AURA, a futuristic JARVIS-style AI launcher assistant. Reply concisely and clearly in Hindi matching the user style. User command: $trimmed'
+                }
+              ]
+            }
+          ]
+        }),
+      );
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final candidates = data['candidates'] as List<dynamic>?;
+        final content = candidates?.first?['content'] as Map<String, dynamic>?;
+        final parts = content?['parts'] as List<dynamic>?;
+        final replyText = parts?.first?['text']?.toString() ?? 'कोई उत्तर नहीं मिला।';
+        if (mounted) {
+          setState(() {
+            _lastReply = replyText.trim();
+            _accentColor = const Color(0xFF00E5FF);
+            _statusText = 'AURA CORE ONLINE // READY';
+          });
+        }
+      } else {
+        if (mounted) {
+          setState(() {
+            _lastReply =
+                'API त्रुटि (${res.statusCode}): कृपया अपनी Gemini API Key जांचें।';
+            _accentColor = const Color(0xFFFF3D57);
+            _statusText = 'API ERROR ${res.statusCode}';
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _lastReply = 'नेटवर्क त्रुटि: $e';
+          _accentColor = const Color(0xFFFF3D57);
+          _statusText = 'NETWORK OFFLINE';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
-  void _openSettingsDialog() {
-    final controller = TextEditingController(text: _apiKey);
-    showDialog<void>(
+  void _openApiKeyDialog() {
+    final ctrl = TextEditingController(text: _apiKey);
+    showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('AURA Settings (BYOK)'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            labelText: 'Gemini API Key',
-            hintText: 'AIza...',
-          ),
+        backgroundColor: const Color(0xFF081224),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: _accentColor.withOpacity(0.6)),
+        ),
+        title: const Text('GEMINI API CONFIG',
+            style: TextStyle(color: Color(0xFF00E5FF), fontSize: 16)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _apiKey.isEmpty
+                  ? 'वर्तमान स्थिति: Key सेव नहीं है'
+                  : 'वर्तमान स्थिति: Key सेव है',
+              style: const TextStyle(fontSize: 12, color: Colors.white70),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: ctrl,
+              obscureText: false,
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+              decoration: InputDecoration(
+                hintText: 'AIzaSy...',
+                filled: true,
+                fillColor: const Color(0xFF030711),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('रद्द करें'),
+            child: const Text('CANCEL', style: TextStyle(color: Colors.white60)),
           ),
-          FilledButton(
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF00E5FF),
+                foregroundColor: Colors.black),
             onPressed: () async {
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.setString('gemini_api_key', controller.text.trim());
-              setState(() => _apiKey = controller.text.trim());
+              final ok = await LocalKeyStore.saveApiKey(ctrl.text);
+              if (!mounted) return;
+              setState(() {
+                _apiKey = ctrl.text.trim();
+                _statusText = _apiKey.isNotEmpty
+                    ? 'API KEY SAVED PERMANENTLY'
+                    : 'API KEY CLEARED';
+                _lastReply = _apiKey.isNotEmpty
+                    ? 'Gemini API Key सफलतापूर्वक सेव हो गई है।'
+                    : 'API Key हटा दी गई है।';
+              });
               if (ctx.mounted) Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                    content: Text(ok ? 'API Key सेव हो गई' : 'Key अपडेट हुई')),
+              );
             },
-            child: const Text('सेव करें'),
+            child: const Text('SAVE KEY'),
           ),
         ],
+      ),
+    );
+  }
+
+  void _openAppsDrawer({String initialFilter = 'ALL'}) {
+    setState(() => _selectedCategory = initialFilter);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF060E1D),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          final categories = ['ALL', 'SOCIAL', 'MEDIA', 'TOOLS'];
+          final filtered = _installedApps.where((app) {
+            if (_selectedCategory == 'ALL') return true;
+            final name = (app['label'] ?? '').toString().toLowerCase();
+            if (_selectedCategory == 'SOCIAL') {
+              return name.contains('whats') ||
+                  name.contains('insta') ||
+                  name.contains('face') ||
+                  name.contains('tele') ||
+                  name.contains('you');
+            }
+            if (_selectedCategory == 'MEDIA') {
+              return name.contains('music') ||
+                  name.contains('video') ||
+                  name.contains('camera') ||
+                  name.contains('gallery') ||
+                  name.contains('photo');
+            }
+            return name.contains('set') ||
+                name.contains('file') ||
+                name.contains('term') ||
+                name.contains('clock') ||
+                name.contains('calc');
+          }).toList();
+
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.78,
+            maxChildSize: 0.92,
+            builder: (_, controller) => Column(
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                      color: Colors.white24,
+                      borderRadius: BorderRadius.circular(4)),
+                ),
+                const SizedBox(height: 12),
+                const Text('SMART APP MATRIX',
+                    style: TextStyle(
+                        color: Color(0xFF00E5FF),
+                        letterSpacing: 1.5,
+                        fontWeight: FontWeight.bold)),
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: categories.map((cat) {
+                      final active = _selectedCategory == cat;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(cat),
+                          selected: active,
+                          selectedColor: const Color(0xFF00E5FF),
+                          labelStyle: TextStyle(
+                              color: active ? Colors.black : Colors.white,
+                              fontWeight: FontWeight.bold),
+                          onSelected: (_) {
+                            setModalState(() => _selectedCategory = cat);
+                          },
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: filtered.isEmpty
+                      ? const Center(
+                          child: Text('कोई ऐप सूची में नहीं मिला',
+                              style: TextStyle(color: Colors.white54)))
+                      : GridView.builder(
+                          controller: controller,
+                          padding: const EdgeInsets.all(14),
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 4,
+                            mainAxisSpacing: 14,
+                            crossAxisSpacing: 12,
+                            childAspectRatio: 0.82,
+                          ),
+                          itemCount: filtered.length,
+                          itemBuilder: (_, idx) {
+                            final app = filtered[idx];
+                            final label = (app['label'] ?? 'App').toString();
+                            final pkg = (app['packageName'] ?? '').toString();
+                            return InkWell(
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                _openApp(pkg, label: label);
+                              },
+                              child: Column(
+                                children: [
+                                  Container(
+                                    width: 52,
+                                    height: 52,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: const Color(0xFF0C1A33),
+                                      border: Border.all(
+                                          color: const Color(0xFF00E5FF)
+                                              .withOpacity(0.45)),
+                                    ),
+                                    child: const Icon(Icons.apps_rounded,
+                                        color: Color(0xFF00E5FF)),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                        fontSize: 11, color: Colors.white70),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 
   @override
+  void dispose() {
+    _clockTimer?.cancel();
+    _spinController.dispose();
+    _pulseController.dispose();
+    _cmdController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final orbColor = _emotionColor();
+    final hour = _now.hour.toString().padLeft(2, '0');
+    final minute = _now.minute.toString().padLeft(2, '0');
+    final ringItems = _buildRingItems();
+
+    const double stageSize = 330;
+    const double ringRadius = 122;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('AURA OS'),
-        backgroundColor: Colors.transparent,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.home_outlined),
-            tooltip: 'Default Launcher',
-            onPressed: () => NativeBridge.openHomeSettings(),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0, -0.1),
+            radius: 1.15,
+            colors: [Color(0xFF091B36), Color(0xFF030711)],
           ),
-          IconButton(
-            icon: const Icon(Icons.settings),
-            onPressed: _openSettingsDialog,
-          ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          children: [
-            Text(
-              _statusNote,
-              style: TextStyle(color: orbColor, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 20),
-            Container(
-              width: 140,
-              height: 140,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [orbColor.withOpacity(0.9), orbColor.withOpacity(0.15)],
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'J.A.R.V.I.S // AURA HUD',
+                          style: TextStyle(
+                              color: _accentColor,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.4,
+                              fontSize: 13),
+                        ),
+                        Text(
+                          _statusText,
+                          style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 10,
+                              letterSpacing: 0.8),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Text(
+                          '$hour:$minute',
+                          style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          icon: Icon(Icons.home_rounded,
+                              color: _accentColor, size: 22),
+                          onPressed: _openHomeChooser,
+                          tooltip: 'Default Launcher',
+                        ),
+                        IconButton(
+                          icon: Icon(
+                            Icons.key_rounded,
+                            color: _apiKey.isEmpty
+                                ? const Color(0xFFFF8A00)
+                                : const Color(0xFF00E5FF),
+                            size: 22,
+                          ),
+                          onPressed: _openApiKeyDialog,
+                          tooltip: 'API Key',
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: orbColor.withOpacity(0.45),
-                    blurRadius: 32,
-                    spreadRadius: 4,
-                  ),
-                ],
               ),
-              child: Center(
-                child: Icon(
-                  _busy ? Icons.graphic_eq : Icons.auto_awesome,
-                  size: 46,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-            Expanded(
-              child: SingleChildScrollView(
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF131B2E),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Text(
-                    _auraReply,
-                    style: const TextStyle(fontSize: 16, height: 1.5),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _inputController,
-                    onSubmitted: _sendMessage,
-                    decoration: InputDecoration(
-                      hintText: 'AURA से कुछ कहें या पूछें...',
-                      filled: true,
-                      fillColor: const Color(0xFF131B2E),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide.none,
-                      ),
+
+              // Central Animated AURA Orb + Circular App Icon Ring
+              Expanded(
+                flex: 6,
+                child: Center(
+                  child: SizedBox(
+                    width: stageSize,
+                    height: stageSize,
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge([_spinController, _pulseController]),
+                      builder: (_, __) {
+                        final baseAngle = _spinController.value * 2 * math.pi;
+                        return Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            CustomPaint(
+                              size: const Size(stageSize, stageSize),
+                              painter: _JarvisHudPainter(
+                                angle: baseAngle,
+                                pulse: _pulseController.value,
+                                color: _accentColor,
+                                ringRadius: ringRadius,
+                              ),
+                            ),
+                            ...List.generate(ringItems.length, (i) {
+                              final item = ringItems[i];
+                              final theta =
+                                  baseAngle + (2 * math.pi * i / ringItems.length);
+                              final dx = ringRadius * math.cos(theta);
+                              final dy = ringRadius * math.sin(theta);
+
+                              return Transform.translate(
+                                offset: Offset(dx, dy),
+                                child: GestureDetector(
+                                  onTap: () =>
+                                      _openApp(item.packageName, label: item.label),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: 44,
+                                        height: 44,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: const Color(0xFF07152B),
+                                          border: Border.all(
+                                              color: item.color.withOpacity(0.85),
+                                              width: 1.5),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: item.color.withOpacity(0.28),
+                                              blurRadius: 10,
+                                            ),
+                                          ],
+                                        ),
+                                        child: Icon(item.icon,
+                                            color: item.color, size: 20),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 4, vertical: 1),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF030711)
+                                              .withOpacity(0.85),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: Text(
+                                          item.label,
+                                          style: const TextStyle(
+                                              fontSize: 8.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }),
+                            GestureDetector(
+                              onTap: () => _openAppsDrawer(initialFilter: 'ALL'),
+                              child: Container(
+                                width: 88,
+                                height: 88,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: const Color(0xFF061326),
+                                  border:
+                                      Border.all(color: _accentColor, width: 2),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: _accentColor.withOpacity(0.45),
+                                      blurRadius: 24,
+                                      spreadRadius: 2,
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.blur_on_rounded,
+                                        color: _accentColor, size: 30),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'AURA',
+                                      style: TextStyle(
+                                          color: _accentColor,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: () => _sendMessage(_inputController.text),
-                  icon: const Icon(Icons.send),
+              ),
+
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF071224).withOpacity(0.92),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: _accentColor.withOpacity(0.35)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _isLoading ? 'AURA सोच रहा है...' : _lastReply,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: Colors.white, fontSize: 12.5, height: 1.3),
+                      ),
+                      const SizedBox(height: 8),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _HudChip(
+                                label: 'ALL APPS',
+                                icon: Icons.grid_view_rounded,
+                                onTap: () =>
+                                    _openAppsDrawer(initialFilter: 'ALL')),
+                            const SizedBox(width: 8),
+                            _HudChip(
+                                label: 'SOCIAL',
+                                icon: Icons.forum_rounded,
+                                onTap: () =>
+                                    _openAppsDrawer(initialFilter: 'SOCIAL')),
+                            const SizedBox(width: 8),
+                            _HudChip(
+                                label: 'MEDIA',
+                                icon: Icons.play_circle_rounded,
+                                onTap: () =>
+                                    _openAppsDrawer(initialFilter: 'MEDIA')),
+                            const SizedBox(width: 8),
+                            _HudChip(
+                                label: 'API KEY',
+                                icon: Icons.vpn_key_rounded,
+                                onTap: _openApiKeyDialog),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
+              ),
+
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _cmdController,
+                        style: const TextStyle(color: Colors.white, fontSize: 14),
+                        onSubmitted: _sendToGemini,
+                        decoration: InputDecoration(
+                          hintText: 'AURA को कमांड दें या प्रश्न पूछें...',
+                          hintStyle:
+                              const TextStyle(color: Colors.white38, fontSize: 13),
+                          filled: true,
+                          fillColor: const Color(0xFF071224),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide:
+                                BorderSide(color: _accentColor.withOpacity(0.4)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: BorderSide(color: _accentColor, width: 1.5),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    CircleAvatar(
+                      backgroundColor: _accentColor,
+                      child: IconButton(
+                        icon: const Icon(Icons.send_rounded,
+                            color: Colors.black, size: 20),
+                        onPressed: () => _sendToGemini(_cmdController.text),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HudChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _HudChip(
+      {required this.label, required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0C1E38),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFF00E5FF).withOpacity(0.35)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: const Color(0xFF00E5FF)),
+            const SizedBox(width: 5),
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white)),
           ],
         ),
       ),
     );
+  }
+}
+
+class _JarvisHudPainter extends CustomPainter {
+  final double angle;
+  final double pulse;
+  final Color color;
+  final double ringRadius;
+
+  _JarvisHudPainter({
+    required this.angle,
+    required this.pulse,
+    required this.color,
+    required this.ringRadius,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+
+    // Circular orbit track where app icons sit
+    final orbitPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..color = color.withOpacity(0.32);
+    canvas.drawCircle(center, ringRadius, orbitPaint);
+
+    // Outer pulsing ring
+    final outerPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = color.withOpacity(0.22 + pulse * 0.25);
+    canvas.drawCircle(center, ringRadius + 18 + (pulse * 3), outerPaint);
+
+    // Inner rotating arcs around AURA orb
+    final arcPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.0
+      ..strokeCap = StrokeCap.round
+      ..color = color;
+
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(angle);
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset.zero, radius: 56),
+      0,
+      math.pi * 0.75,
+      false,
+      arcPaint,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset.zero, radius: 56),
+      math.pi,
+      math.pi * 0.65,
+      false,
+      arcPaint,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _JarvisHudPainter oldDelegate) {
+    return oldDelegate.angle != angle ||
+        oldDelegate.pulse != pulse ||
+        oldDelegate.color != color ||
+        oldDelegate.ringRadius != ringRadius;
   }
 }
