@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="hi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AURA OS — Jarvis-Style Emotional AI Mobile Launcher</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: radial-gradient(circle at top, #131b35 0%, #060913 60%, #03050a 100%);
+      color: #f8fafc;
+      margin: 0;
+      min-height: 100vh;
+    }
+
+    /* Custom subtle scrollbar inside phone viewport */
+    .phone-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .phone-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .phone-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 9999px;
+    }
+
+    /* Reactive Orb Animations */
+    @keyframes orbPulse {
+      0%, 100% {
+        transform: scale(1);
+      }
+      50% {
+        transform: scale(1.06);
+      }
+    }
+
+    @keyframes orbSpeakPulse {
+      0%, 100% {
+        transform: scale(0.98);
+      }
+      25% {
+        transform: scale(1.13);
+      }
+      50% {
+        transform: scale(1.03);
+      }
+      75% {
+        transform: scale(1.16);
+      }
+    }
+
+    @keyframes ringExpand {
+      0% {
+        transform: scale(0.85);
+        opacity: 0.7;
+      }
+      100% {
+        transform: scale(1.55);
+        opacity: 0;
+      }
+    }
+
+    @keyframes spinSlow {
+      0% {
+        transform: rotate(0deg);
+      }
+      100% {
+        transform: rotate(360deg);
+      }
+    }
+
+    .orb-idle {
+      animation: orbPulse 3.4s ease-in-out infinite;
+    }
+
+    .orb-active {
+      animation: orbSpeakPulse 0.9s ease-in-out infinite;
+    }
+
+    .orb-ring-1 {
+      animation: ringExpand 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    .orb-ring-2 {
+      animation: ringExpand 2.8s cubic-bezier(0.22, 1, 0.36, 1) 1.4s infinite;
+    }
+
+    .orb-ring-fast-1 {
+      animation: ringExpand 1.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    .orb-ring-fast-2 {
+      animation: ringExpand 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.6s infinite;
+    }
+
+    .orb-halo-spin {
+      animation: spinSlow 14s linear infinite;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center p-2 sm:p-6 select-none">
+
+  <!-- Studio Top Info Banner (Desktop/Tablet helper) -->
+  <div class="hidden md:flex items-center gap-3 mb-4 px-4 py-2 rounded-full bg-white/5 border border-white/10 text-xs text-slate-300 backdrop-blur-md">
+    <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+    <span><strong>AURA OS</strong> Interactive Launcher Preview • Voice, WhatsApp/IMO Auto-Reply, Call Control & BYOK Settings</span>
+  </div>
+
+  <!-- Sleek Android Smartphone Chassis (390x844px) -->
+  <div id="phone-frame" class="relative w-full max-w-[390px] h-[844px] max-h-[94vh] rounded-[46px] bg-[#080c18] border-[6px] border-slate-800/90 shadow-[0_25px_90px_-15px_rgba(0,0,0,0.9),0_0_50px_rgba(56,189,248,0.12)] overflow-hidden flex flex-col">
+
+    <!-- Top Android Status Bar & Punch-hole Camera -->
+    <div class="relative z-30 flex items-center justify-between px-6 pt-3 pb-1.5 text-[11px] font-medium text-slate-300 bg-gradient-to-b from-black/60 to-transparent">
+      <span id="status-clock">11:47</span>
+      <!-- Front Camera Cutout -->
+      <div class="w-4 h-4 rounded-full bg-black border border-slate-700/80 shadow-inner flex items-center justify-center">
+        <div class="w-1.5 h-1.5 rounded-full bg-indigo-950"></div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span id="status-net" class="text-[10px] text-cyan-300 font-semibold">5G</span>
+        <!-- Signal Bars -->
+        <svg class="w-3.5 h-3.5 text-slate-200" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M2 20h3v-4H2v4zm5 0h3v-7H7v7zm5 0h3v-10h-3v10zm5 0h3V4h-3v16z"/>
+        </svg>
+        <!-- Battery -->
+        <div class="flex items-center gap-0.5">
+          <div class="w-5 h-2.5 rounded-[3px] border border-slate-300 p-[1px] flex items-center">
+            <div class="w-4/5 h-full bg-emerald-400 rounded-[1px]"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- SCREEN 1: HOME LAUNCHER SCREEN                            -->
+    <!-- ========================================================= -->
+    <div id="screen-home" class="relative flex-1 flex flex-col justify-between px-4 pt-1 pb-3 overflow-hidden">
+      <!-- Dynamic Ambient Wallpaper Glow -->
+      <div id="ambient-bg" class="pointer-events-none absolute inset-0 transition-all duration-700 opacity-60"
+           style="background: radial-gradient(circle at 50% 42%, rgba(255, 107, 158, 0.24), transparent 66%);">
+      </div>
+
+      <!-- Top Launcher Header -->
+      <header class="relative z-20 flex items-center justify-between gap-2 pt-1">
+        <div class="flex items-center gap-2">
+          <div id="brand-badge" class="w-8 h-8 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center shadow-lg">
+            <svg class="w-4 h-4 text-pink-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364l-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0l-1.414-1.414M7.05 7.05L5.636 5.636" />
+              <circle cx="12" cy="12" r="4" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <h1 class="text-sm font-extrabold tracking-wider text-white">AURA OS</h1>
+              <button id="emotion-pill" onclick="cycleEmotion()" title="Tap to switch mood"
+                class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border transition-all duration-300 bg-pink-500/20 text-pink-300 border-pink-400/40">
+                caring
+              </button>
+            </div>
+            <p class="text-[10px] text-slate-400" id="voice-preset-label">Voice: soft_caring • Hands-Free</p>
+          </div>
+        </div>
+
+        <!-- Quick Top Icons: WhatsApp, IMO, App Drawer, Settings -->
+        <div class="flex items-center gap-1">
+          <button onclick="openAppAction('WhatsApp')" title="Open WhatsApp"
+            class="p-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 transition active:scale-95">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.82 14.01c-.24.68-1.41 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.37-.14-.19-1.18-1.57-1.18-2.99 0-1.42.74-2.12 1.01-2.41.26-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2.01.89 2.16.07.14.12.31.02.5-.1.19-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.12.58.17.29.74 1.22 1.59 1.98 1.09.97 2.01 1.27 2.3 1.42.29.14.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.14.26.1 1.68.79 1.97.94.29.14.48.22.55.34.07.12.07.69-.17 1.37z"/>
+            </svg>
+          </button>
+
+          <button onclick="openAppAction('IMO')" title="Open IMO"
+            class="p-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-300 transition active:scale-95">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+            </svg>
+          </button>
+
+          <button onclick="openAppDrawer()" title="App Drawer & Menu"
+            class="p-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 transition active:scale-95">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M4 4h4v4H4V4zm6 0h4v4h-4V4zm6 0h4v4h-4V4zM4 10h4v4H4v-4zm6 0h4v4h-4v-4zm6 0h4v4h-4v-4zM4 16h4v4H4v-4zm6 0h4v4h-4v-4zm6 0h4v4h-4v-4z"/>
+            </svg>
+          </button>
+
+          <button onclick="switchScreen('settings')" title="AI & Voice Settings"
+            class="p-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 transition active:scale-95">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Live Incoming Notification & Call Simulator Strip -->
+      <section class="relative z-20 mt-2 space-y-2">
+        <!-- Incoming Notification Card -->
+        <div id="notif-card" class="p-3 rounded-2xl bg-white/[0.06] border border-white/10 backdrop-blur-md transition-all">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="notif-badge" class="px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                WhatsApp
+              </span>
+              <span id="notif-sender" class="text-xs font-semibold text-white truncate">Rahul</span>
+              <span class="text-[10px] text-slate-400">• अभी</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <button onclick="cycleSimulatedMessage()" class="px-2 py-0.5 rounded-lg text-[10px] bg-white/10 hover:bg-white/20 text-slate-300 transition">
+                Next Msg
+              </button>
+              <button onclick="triggerCallSimulation()" class="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-400/30 transition">
+                📞 Simulate Call
+              </button>
+            </div>
+          </div>
+          <p id="notif-text" class="mt-1 text-xs text-slate-300 line-clamp-1">
+            "भाई शाम को कितने बजे फ्री हो रहे हो? कॉल करना।"
+          </p>
+        </div>
+
+        <!-- Incoming Call Banner (Hidden until triggered) -->
+        <div id="incoming-call-card" class="hidden p-3 rounded-2xl bg-gradient-to-r from-cyan-950/90 via-slate-900/95 to-indigo-950/90 border border-cyan-400/40 shadow-lg backdrop-blur-md">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-full bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center animate-bounce">
+                <span class="text-base">📱</span>
+              </div>
+              <div>
+                <p class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold">Incoming Voice Call</p>
+                <p id="caller-name" class="text-sm font-bold text-white">मम्मी (Mom)</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="handleSimulatedCall('answer', true)"
+                class="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-bold transition active:scale-95">
+                Answer + 🔊
+              </button>
+              <button onclick="handleSimulatedCall('reject', false)"
+                class="px-2.5 py-1.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 text-rose-200 border border-rose-400/40 text-[11px] font-semibold transition active:scale-95">
+                Reject
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Centerpiece Reactive Voice Orb -->
+      <section class="relative z-10 flex-1 flex flex-col items-center justify-center my-1">
+        <div class="relative flex items-center justify-center w-52 h-52 cursor-pointer" onclick="toggleVoiceListening()">
+          <!-- Expanding Wave Rings -->
+          <div id="orb-ring-1" class="orb-ring-1 absolute inset-2 rounded-full border border-pink-400/40 pointer-events-none"></div>
+          <div id="orb-ring-2" class="orb-ring-2 absolute inset-2 rounded-full border border-pink-400/30 pointer-events-none"></div>
+
+          <!-- Outer Rotating Gradient Halo -->
+          <div id="orb-halo" class="orb-halo-spin absolute inset-4 rounded-full blur-xl opacity-75 transition-all duration-700"
+               style="background: conic-gradient(from 0deg, #ff6b9e, #a855f7, #38bdf8, #ff6b9e);">
+          </div>
+
+          <!-- Core Reactive Orb -->
+          <div id="orb-core" class="orb-idle relative w-36 h-36 rounded-full flex flex-col items-center justify-center border border-white/30 shadow-2xl transition-all duration-500"
+               style="background: radial-gradient(circle at 32% 28%, rgba(255,255,255,0.65) 0%, #ff6b9e 42%, rgba(88, 28, 135, 0.85) 100%); box-shadow: 0 0 45px rgba(255, 107, 158, 0.55);">
+            <!-- Inner Glass Specular Highlight -->
+            <div class="absolute top-3 left-6 w-12 h-6 rounded-full bg-white/30 blur-[2px] -rotate-25 pointer-events-none"></div>
+
+            <!-- Mic / Wave Icon -->
+            <div id="orb-icon" class="text-white drop-shadow">
+              <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4m-4 0h8" />
+              </svg>
+            </div>
+            <span id="orb-state-text" class="mt-1 text-[10px] font-bold tracking-widest uppercase text-white/95">
+              Tap to Talk
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Companion Speech Bubble & Action Confirmation -->
+      <section class="relative z-20 space-y-2.5">
+        <div class="p-3.5 rounded-3xl bg-white/[0.08] border border-white/15 backdrop-blur-xl shadow-xl">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-pink-300 flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-pink-400"></span>
+              AURA Companion
+            </span>
+            <button onclick="speakCurrentReply()" title="Replay Voice"
+              class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[10px] text-slate-200 transition">
+              <span>🔊 सुनें</span>
+            </button>
+          </div>
+          <p id="companion-reply" class="text-[13px] leading-relaxed text-slate-100 font-medium">
+            "हाय जान, मैं तैयार हूँ... बताओ आज क्या काम करना है? कॉल उठाना है या किसी को मैसेज भेजना है?"
+          </p>
+
+          <!-- Pending Confirmation Box (WhatsApp / IMO / Call Action) -->
+          <div id="confirmation-box" class="hidden mt-3 pt-2.5 border-t border-white/10">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span id="pending-action-badge" class="text-[11px] font-semibold text-amber-300">
+                ⚡ Action: WhatsApp Reply → Rahul
+              </span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="confirmPendingAction()"
+                class="flex-1 py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition active:scale-95">
+                ✓ हाँ, कर दो
+              </button>
+              <button onclick="cancelPendingAction()"
+                class="flex-1 py-2 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 font-semibold text-xs border border-white/10 transition active:scale-95">
+                ✕ रहने दो
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Voice Command Chips -->
+        <div class="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          <button onclick="runCommand('राहुल को WhatsApp पर रिप्लाई करो')"
+            class="shrink-0 px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 text-[11px] text-slate-200 transition">
+            💬 राहुल को WhatsApp रिप्लाई
+          </button>
+          <button onclick="runCommand('IMO पर अमन को मैसेज भेजो कि मैं घर पहुँच गया हूँ')"
+            class="shrink-0 px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 text-[11px] text-slate-200 transition">
+            📩 IMO पर अमन को मैसेज
+          </button>
+          <button onclick="runCommand('मम्मी का कॉल उठाओ और स्पीकर ऑन कर दो')"
+            class="shrink-0 px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 text-[11px] text-slate-200 transition">
+            📞 कॉल उठाओ + स्पीकर
+          </button>
+          <button onclick="runCommand('आज बहुत थक गया हूँ')"
+            class="shrink-0 px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 text-[11px] text-slate-200 transition">
+            💗 आज बहुत थक गया हूँ
+          </button>
+        </div>
+
+        <!-- Bottom Voice / Text Command Bar -->
+        <form onsubmit="handleTextSubmit(event)" class="flex items-center gap-2 pt-0.5">
+          <input id="command-input" type="text" placeholder="बोलो या लिखो... (e.g. YouTube खोलो)"
+            class="flex-1 px-4 py-2.5 rounded-full bg-white/[0.08] border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-pink-400/60" />
+          <button type="submit" title="Send Command"
+            class="p-2.5 rounded-full bg-gradient-to-tr from-pink-500 to-purple-500 text-white shadow-lg hover:opacity-95 transition active:scale-95">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
+            </svg>
+          </button>
+        </form>
+      </section>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- SCREEN 2: SETTINGS & BYOK CUSTOMIZATION SCREEN            -->
+    <!-- ========================================================= -->
+    <div id="screen-settings" class="hidden relative flex-1 flex flex-col bg-[#090d1a] overflow-hidden">
+      <!-- Settings Header -->
+      <div class="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-slate-950/70 backdrop-blur-md">
+        <button onclick="switchScreen('home')" class="flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+          Launcher
+        </button>
+        <h2 class="text-sm font-bold text-white">AURA Customization & API</h2>
+        <button onclick="saveSettings()" class="px-3 py-1 rounded-full bg-pink-500 hover:bg-pink-400 text-white text-xs font-bold transition">
+          Save
+        </button>
+      </div>
+
+      <!-- Scrollable Settings Content -->
+      <div class="phone-scroll flex-1 overflow-y-auto px-4 py-4 space-y-5 text-xs">
+
+        <!-- Section 1: AI API System (BYOK) -->
+        <div class="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-pink-300 uppercase tracking-wider text-[11px]">1. AI Brain API (BYOK)</h3>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px]">OpenAI / Custom</span>
+          </div>
+
+          <div>
+            <label class="block text-slate-400 mb-1 text-[11px]">Chat Completions URL</label>
+            <input id="cfg-ai-url" type="text" value="https://api.openai.com/v1/chat/completions"
+              class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/10 text-slate-200 focus:outline-none focus:border-pink-400" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-slate-400 mb-1 text-[11px]">AI API Key</label>
+              <input id="cfg-ai-key" type="password" placeholder="sk-..." value="sk-aura-demo-key-9921"
+                class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/10 text-slate-200 focus:outline-none focus:border-pink-400" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1 text-[11px]">Model Name</label>
+              <input id="cfg-ai-model" type="text" value="gpt-4o-mini"
+                class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/10 text-slate-200 focus:outline-none focus:border-pink-400" />
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-400">Girlfriend Affection & Warmth</span>
+              <span id="affection-val" class="text-pink-300 font-bold">85%</span>
+            </div>
+            <input id="cfg-affection" type="range" min="0" max="100" value="85"
+              oninput="document.getElementById('affection-val').textContent = this.value + '%'"
+              class="w-full accent-pink-500" />
+          </div>
+
+          <div>
+            <label class="block text-slate-400 mb-1 text-[11px]">Persona & Emotional Prompt</label>
+            <textarea id="cfg-persona" rows="3"
+              class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/10 text-slate-200 focus:outline-none focus:border-pink-400 leading-relaxed">तुम AURA हो — एक बेहद केयरिंग, प्यारी और समझदार गर्लफ्रेंड जैसी AI असिस्टेंट जो पूरे मोबाइल को बिना छुए आवाज़ से कंट्रोल करती है।</textarea>
+          </div>
+        </div>
+
+        <!-- Section 2: ElevenLabs Multi-Voice -->
+        <div class="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-cyan-300 uppercase tracking-wider text-[11px]">2. ElevenLabs Multi-Voice</h3>
+            <span class="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 text-[10px]">5 Emotion Presets</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-slate-400 mb-1 text-[11px]">ElevenLabs API Key</label>
+              <input id="cfg-el-key" type="password" value="el_live_demo_8812"
+                class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/10 text-slate-200 focus:outline-none focus:border-cyan-400" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1 text-[11px]">TTS Model ID</label>
+              <input id="cfg-el-model" type="text" value="eleven_multilingual_v2"
+                class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/10 text-slate-200 focus:outline-none focus:border-cyan-400" />
+            </div>
+          </div>
+
+          <div class="space-y-2 pt-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-300 w-28 truncate">warm_companion</span>
+              <input id="voice-warm" type="text" value="21m00Tcm4TlvDq8ikWAM"
+                class="flex-1 px-2.5 py-1.5 rounded-lg bg-black/40 border border-white/10 text-[11px] text-slate-300" />
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-300 w-28 truncate">soft_caring</span>
+              <input id="voice-caring" type="text" value="EXAVITQu4vr4xnSDxMaL"
+                class="flex-1 px-2.5 py-1.5 rounded-lg bg-black/40 border border-white/10 text-[11px] text-slate-300" />
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-300 w-28 truncate">playful_bright</span>
+              <input id="voice-playful" type="text" value="AZnzlk1XvdvUeBnXmlld"
+                class="flex-1 px-2.5 py-1.5 rounded-lg bg-black/40 border border-white/10 text-[11px] text-slate-300" />
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-300 w-28 truncate">whisper_night</span>
+              <input id="voice-night" type="text" value="MF3mGyEYCl7XYWbV9V6O"
+                class="flex-1 px-2.5 py-1.5 rounded-lg bg-black/40 border border-white/10 text-[11px] text-slate-300" />
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-300 w-28 truncate">clear_alert</span>
+              <input id="voice-alert" type="text" value="TxGEqnHWrfWFTfGW9XjX"
+                class="flex-1 px-2.5 py-1.5 rounded-lg bg-black/40 border border-white/10 text-[11px] text-slate-300" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 3: Android Launcher & Permissions -->
+        <div class="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
+          <h3 class="font-bold text-emerald-300 uppercase tracking-wider text-[11px]">3. Android System Permissions</h3>
+
+          <label class="flex items-center justify-between cursor-pointer">
+            <div>
+              <p class="text-slate-200 font-medium">Voice Confirmation Guardrail</p>
+              <p class="text-[10px] text-slate-400">WhatsApp/IMO मैसेज भेजने से पहले पूछें</p>
+            </div>
+            <input id="cfg-confirm" type="checkbox" checked class="w-4 h-4 accent-pink-500" />
+          </label>
+
+          <div class="pt-1 space-y-2">
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-black/30 border border-white/5">
+              <span>🏠 Default Home Launcher</span>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold">Active</span>
+            </div>
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-black/30 border border-white/5">
+              <span>🔔 Notification Listener (WA / IMO)</span>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold">Granted</span>
+            </div>
+            <div class="flex items-center justify-between p-2.5 rounded-xl bg-black/30 border border-white/5">
+              <span>♿ Accessibility Hands-Free Control</span>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold">Granted</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- OVERLAY MODAL: APP DRAWER & SYSTEM QUICK MENU             -->
+    <!-- ========================================================= -->
+    <div id="app-drawer-modal" class="hidden absolute inset-0 z-40 bg-slate-950/90 backdrop-blur-xl flex flex-col p-4 transition-all">
+      <div class="flex items-center justify-between pb-3 border-b border-white/10">
+        <h3 class="text-sm font-bold text-white">App Drawer & Quick Controls</h3>
+        <button onclick="closeAppDrawer()" class="p-1.5 rounded-full bg-white/10 text-slate-300 hover:text-white">
+          ✕
+        </button>
+      </div>
+
+      <!-- Quick System Toggles -->
+      <div class="grid grid-cols-4 gap-2 my-3">
+        <button onclick="toggleSystemTile(this, 'Wi-Fi')" class="sys-tile active-tile flex flex-col items-center justify-center p-2.5 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px] font-semibold transition">
+          <span class="text-base mb-1">📶</span>
+          <span>Wi-Fi</span>
+        </button>
+        <button onclick="toggleSystemTile(this, 'Bluetooth')" class="sys-tile flex flex-col items-center justify-center p-2.5 rounded-2xl bg-white/5 border border-white/10 text-slate-300 text-[11px] font-semibold transition">
+          <span class="text-base mb-1">ᛒ</span>
+          <span>Bluetooth</span>
+        </button>
+        <button onclick="toggleSystemTile(this, 'Torch')" class="sys-tile flex flex-col items-center justify-center p-2.5 rounded-2xl bg-white/5 border border-white/10 text-slate-300 text-[11px] font-semibold transition">
+          <span class="text-base mb-1">🔦</span>
+          <span>Torch</span>
+        </button>
+        <button onclick="toggleSystemTile(this, 'Auto-Reply')" class="sys-tile active-tile flex flex-col items-center justify-center p-2.5 rounded-2xl bg-pink-500/20 border border-pink-400/40 text-pink-200 text-[11px] font-semibold transition">
+          <span class="text-base mb-1">🤖</span>
+          <span>Auto-Reply</span>
+        </button>
+      </div>
+
+      <!-- App Search Bar -->
+      <input id="app-search-input" type="text" placeholder="ऐप खोजें (WhatsApp, IMO, YouTube...)"
+        oninput="filterApps(this.value)"
+        class="w-full px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-slate-400 mb-3 focus:outline-none focus:border-cyan-400" />
+
+      <!-- Installed Apps Grid -->
+      <div id="apps-grid" class="phone-scroll grid grid-cols-4 gap-3 overflow-y-auto py-1"></div>
+    </div>
+
+    <!-- Custom In-App Toast Message Box (No alert() used) -->
+    <div id="toast-box" class="pointer-events-none opacity-0 transition-all duration-300 absolute bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900/95 border border-white/20 text-[11px] font-semibold text-white shadow-2xl whitespace-nowrap">
+      Action executed
+    </div>
+
+    <!-- Android Bottom Gesture Pill -->
+    <div class="relative z-30 py-2 flex justify-center bg-gradient-to-t from-black/70 to-transparent">
+      <button onclick="switchScreen('home'); closeAppDrawer();" title="Home Gesture"
+        class="w-28 h-1 rounded-full bg-white/35 hover:bg-white/60 transition"></button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // AURA OS — Interactive Launcher State & Emotion Engine
+    // =========================================================================
+    const EMOTION_THEMES = {
+      caring: {
+        primary: '#ff6b9e',
+        secondary: '#a855f7',
+        preset: 'soft_caring',
+        pillClass: 'bg-pink-500/20 text-pink-300 border-pink-400/40',
+        glow: 'rgba(255, 107, 158, 0.25)',
+      },
+      playful: {
+        primary: '#f59e0b',
+        secondary: '#ec4899',
+        preset: 'playful_bright',
+        pillClass: 'bg-amber-500/20 text-amber-300 border-amber-400/40',
+        glow: 'rgba(245, 158, 11, 0.24)',
+      },
+      cheerful: {
+        primary: '#10b981',
+        secondary: '#06b6d4',
+        preset: 'warm_companion',
+        pillClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
+        glow: 'rgba(16, 185, 129, 0.24)',
+      },
+      calm_night: {
+        primary: '#6366f1',
+        secondary: '#3b82f6',
+        preset: 'whisper_night',
+        pillClass: 'bg-indigo-500/20 text-indigo-300 border-indigo-400/40',
+        glow: 'rgba(99, 102, 241, 0.26)',
+      },
+      attentive: {
+        primary: '#06b6d4',
+        secondary: '#3b82f6',
+        preset: 'clear_alert',
+        pillClass: 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40',
+        glow: 'rgba(6, 182, 212, 0.26)',
+      },
+    };
+
+    const EMOTION_KEYS = Object.keys(EMOTION_THEMES);
+
+    const SIMULATED_MESSAGES = [
+      {
+        app: 'WhatsApp',
+        badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30',
+        sender: 'Rahul',
+        text: '"भाई शाम को कितने बजे फ्री हो रहे हो? कॉल करना।"',
+      },
+      {
+        app: 'IMO',
+        badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-400/30',
+        sender: 'Aman',
+        text: '"घर पहुँच गए क्या? मैसेज कर देना।"',
+      },
+      {
+        app: 'WhatsApp',
+        badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30',
+        sender: 'Priya',
+        text: '"आज डिनर का क्या प्लान है?"',
+      },
+    ];
+
+    const INSTALLED_APPS = [
+      { name: 'WhatsApp', icon: '💬', color: 'bg-emerald-500/20 border-emerald-400/30' },
+      { name: 'IMO', icon: '📹', color: 'bg-sky-500/20 border-sky-400/30' },
+      { name: 'Phone', icon: '📞', color: 'bg-green-500/20 border-green-400/30' },
+      { name: 'Camera', icon: '📷', color: 'bg-purple-500/20 border-purple-400/30' },
+      { name: 'YouTube', icon: '▶️', color: 'bg-rose-500/20 border-rose-400/30' },
+      { name: 'Chrome', icon: '🌐', color: 'bg-amber-500/20 border-amber-400/30' },
+      { name: 'Spotify', icon: '🎵', color: 'bg-teal-500/20 border-teal-400/30' },
+      { name: 'Settings', icon: '⚙️', color: 'bg-slate-500/20 border-slate-400/30' },
+    ];
+
+    let state = {
+      emotion: 'caring',
+      isListening: false,
+      isSpeaking: false,
+      msgIndex: 0,
+      pendingAction: null,
+      requireConfirmation: true,
+      currentReply:
+        'हाय जान, मैं तैयार हूँ... बताओ आज क्या काम करना है? कॉल उठाना है या किसी को मैसेज भेजना है?',
+    };
+
+    // Update live clock
+    function updateClock() {
+      const now = new Date();
+      const h = String(now.getHours()).padStart(2, '0');
+      const m = String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('status-clock').textContent = `${h}:${m}`;
+    }
+    setInterval(updateClock, 15000);
+    updateClock();
+
+    // Show non-intrusive toast message
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      box.textContent = msg;
+      box.classList.remove('opacity-0');
+      box.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.remove('opacity-100');
+        box.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    // Apply Emotion Theme to Orb, Ambient Background & Pill
+    function setEmotion(emotionKey) {
+      if (!EMOTION_THEMES[emotionKey]) return;
+      state.emotion = emotionKey;
+      const theme = EMOTION_THEMES[emotionKey];
+
+      const pill = document.getElementById('emotion-pill');
+      pill.textContent = emotionKey;
+      pill.className = `px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border transition-all duration-300 ${theme.pillClass}`;
+
+      document.getElementById('voice-preset-label').textContent = `Voice: ${theme.preset} • Hands-Free`;
+      document.getElementById('ambient-bg').style.background = `radial-gradient(circle at 50% 42%, ${theme.glow}, transparent 66%)`;
+
+      const core = document.getElementById('orb-core');
+      core.style.background = `radial-gradient(circle at 32% 28%, rgba(255,255,255,0.68) 0%, ${theme.primary} 45%, ${theme.secondary} 100%)`;
+      core.style.boxShadow = `0 0 48px ${theme.primary}88`;
+
+      const halo = document.getElementById('orb-halo');
+      halo.style.background = `conic-gradient(from 0deg, ${theme.primary}, ${theme.secondary}, #38bdf8, ${theme.primary})`;
+    }
+
+    function cycleEmotion() {
+      const nextIdx = (EMOTION_KEYS.indexOf(state.emotion) + 1) % EMOTION_KEYS.length;
+      setEmotion(EMOTION_KEYS[nextIdx]);
+      showToast(`Mood switched to ${EMOTION_KEYS[nextIdx]}`);
+    }
+
+    // Animate Orb Active/Idle State
+    function setOrbActivity(active, labelText) {
+      const core = document.getElementById('orb-core');
+      const r1 = document.getElementById('orb-ring-1');
+      const r2 = document.getElementById('orb-ring-2');
+      const stateText = document.getElementById('orb-state-text');
+
+      stateText.textContent = labelText;
+      if (active) {
+        core.classList.remove('orb-idle');
+        core.classList.add('orb-active');
+        r1.classList.remove('orb-ring-1');
+        r1.classList.add('orb-ring-fast-1');
+        r2.classList.remove('orb-ring-2');
+        r2.classList.add('orb-ring-fast-2');
+      } else {
+        core.classList.remove('orb-active');
+        core.classList.add('orb-idle');
+        r1.classList.remove('orb-ring-fast-1');
+        r1.classList.add('orb-ring-1');
+        r2.classList.remove('orb-ring-fast-2');
+        r2.classList.add('orb-ring-2');
+      }
+    }
+
+    // Web Speech API TTS Playback
+    function speakText(text) {
+      state.currentReply = text;
+      document.getElementById('companion-reply').textContent = `"${text}"`;
+
+      if (!('speechSynthesis' in window)) {
+        setOrbActivity(true, 'Speaking...');
+        setTimeout(() => setOrbActivity(false, 'Tap to Talk'), 2200);
+        return;
+      }
+
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'hi-IN';
+        utter.rate = state.emotion === 'calm_night' ? 0.92 : 1.02;
+        utter.pitch = state.emotion === 'playful' ? 1.15 : 1.05;
+
+        utter.onstart = () => {
+          state.isSpeaking = true;
+          setOrbActivity(true, 'Speaking...');
+        };
+        utter.onend = () => {
+          state.isSpeaking = false;
+          setOrbActivity(false, 'Tap to Talk');
+        };
+        utter.onerror = () => {
+          state.isSpeaking = false;
+          setOrbActivity(false, 'Tap to Talk');
+        };
+
+        window.speechSynthesis.speak(utter);
+      } catch (e) {
+        setOrbActivity(false, 'Tap to Talk');
+      }
+    }
+
+    function speakCurrentReply() {
+      speakText(state.currentReply);
+    }
+
+    // Simulated Voice Listening Toggle
+    function toggleVoiceListening() {
+      if (state.isSpeaking) {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        state.isSpeaking = false;
+        setOrbActivity(false, 'Tap to Talk');
+        return;
+      }
+
+      state.isListening = !state.isListening;
+      if (state.isListening) {
+        setOrbActivity(true, 'Listening...');
+        showToast('Listening... बोलिए');
+        setTimeout(() => {
+          if (state.isListening) {
+            state.isListening = false;
+            runCommand('राहुल को WhatsApp पर रिप्लाई करो');
+          }
+        }, 2200);
+      } else {
+        setOrbActivity(false, 'Tap to Talk');
+      }
+    }
+
+    // Simulated Natural Language + Action Router (mirrors AuraBrainService)
+    function runCommand(rawInput) {
+      const text = rawInput.trim();
+      if (!text) return;
+      const lower = text.toLowerCase();
+
+      // 1. WhatsApp Reply Command
+      if (lower.includes('whatsapp') || lower.includes('राहुल')) {
+        setEmotion('attentive');
+        const reply =
+          'राहुल का WhatsApp मैसेज आया है। क्या मैं लिख दूँ कि मैं अभी थोड़ा बिज़ी हूँ, शाम को कॉल करता हूँ?';
+        queueOrExecuteAction(
+          {
+            label: 'WhatsApp Reply → Rahul',
+            successToast: '✓ WhatsApp पर Rahul को रिप्लाई भेज दिया गया!',
+            doneReply: 'भेज दिया जान, राहुल को WhatsApp पर रिप्लाई चला गया है।',
+          },
+          reply
+        );
+        return;
+      }
+
+      // 2. IMO Reply Command
+      if (lower.includes('imo') || lower.includes('अमन')) {
+        setEmotion('caring');
+        const reply =
+          'ठीक है, मैं IMO पर अमन को लिख देती हूँ कि मैं घर पहुँच गया हूँ। भेज दूँ?';
+        queueOrExecuteAction(
+          {
+            label: 'IMO Message → Aman',
+            successToast: '✓ IMO पर Aman को मैसेज भेज दिया गया!',
+            doneReply: 'हो गया! IMO पर अमन को मैसेज भेज दिया है।',
+          },
+          reply
+        );
+        return;
+      }
+
+      // 3. Incoming Call Command
+      if (lower.includes('कॉल') || lower.includes('call') || lower.includes('मम्मी')) {
+        setEmotion('attentive');
+        document.getElementById('incoming-call-card').classList.remove('hidden');
+        const reply = 'मम्मी का फ़ोन आ रहा है। कॉल उठा लूँ और स्पीकर ऑन कर दूँ?';
+        queueOrExecuteAction(
+          {
+            label: 'Answer Call (Mom) + Speaker ON',
+            successToast: '📞 Call Answered with Speaker ON',
+            doneReply: 'कॉल उठा लिया है और स्पीकर ऑन कर दिया है। आराम से बात करो।',
+            onConfirm: () => {
+              document.getElementById('incoming-call-card').classList.add('hidden');
+            },
+          },
+          reply
+        );
+        return;
+      }
+
+      // 4. Emotional / Tired Conversation
+      if (lower.includes('थक') || lower.includes('tired') || lower.includes('mood')) {
+        setEmotion('caring');
+        clearPendingAction();
+        speakText(
+          'आज तुमने सच में बहुत मेहनत की है... थोड़ा पानी पियो और पाँच मिनट आँखें बंद करके आराम करो, मैं यहीं तुम्हारे पास हूँ।'
+        );
+        return;
+      }
+
+      // 5. Open App Command
+      if (lower.includes('youtube') || lower.includes('खोलो') || lower.includes('open')) {
+        const appName = lower.includes('youtube')
+          ? 'YouTube'
+          : lower.includes('imo')
+          ? 'IMO'
+          : 'WhatsApp';
+        openAppAction(appName);
+        return;
+      }
+
+      // Default Companion Chat
+      setEmotion('playful');
+      clearPendingAction();
+      speakText(
+        `सुन रही हूँ जान... तुमने कहा "${text}"। बताओ इसे अभी कर दूँ या कुछ और मदद चाहिए?`
+      );
+    }
+
+    function queueOrExecuteAction(actionObj, spokenPrompt) {
+      if (!state.requireConfirmation) {
+        if (actionObj.onConfirm) actionObj.onConfirm();
+        showToast(actionObj.successToast);
+        speakText(actionObj.doneReply);
+        return;
+      }
+      state.pendingAction = actionObj;
+      document.getElementById('pending-action-badge').textContent = `⚡ Action: ${actionObj.label}`;
+      document.getElementById('confirmation-box').classList.remove('hidden');
+      speakText(spokenPrompt);
+    }
+
+    function confirmPendingAction() {
+      if (!state.pendingAction) return;
+      const act = state.pendingAction;
+      if (act.onConfirm) act.onConfirm();
+      showToast(act.successToast);
+      clearPendingAction();
+      setEmotion('cheerful');
+      speakText(act.doneReply);
+    }
+
+    function cancelPendingAction() {
+      clearPendingAction();
+      setEmotion('caring');
+      speakText('ठीक है जान, मैंने कैंसिल कर दिया है। जैसा तुम कहो।');
+    }
+
+    function clearPendingAction() {
+      state.pendingAction = null;
+      document.getElementById('confirmation-box').classList.add('hidden');
+    }
+
+    function handleTextSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('command-input');
+      const val = input.value;
+      input.value = '';
+      runCommand(val);
+    }
+
+    // Simulated Notification Cycling & Call Controls
+    function cycleSimulatedMessage() {
+      state.msgIndex = (state.msgIndex + 1) % SIMULATED_MESSAGES.length;
+      const msg = SIMULATED_MESSAGES[state.msgIndex];
+      const badge = document.getElementById('notif-badge');
+      badge.textContent = msg.app;
+      badge.className = `px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase border ${msg.badgeClass}`;
+      document.getElementById('notif-sender').textContent = msg.sender;
+      document.getElementById('notif-text').textContent = msg.text;
+      showToast(`New ${msg.app} notification from ${msg.sender}`);
+    }
+
+    function triggerCallSimulation() {
+      document.getElementById('incoming-call-card').classList.remove('hidden');
+      setEmotion('attentive');
+      speakText('मम्मी का इनकमिंग कॉल आ रहा है। उठा लूँ या काट दूँ?');
+    }
+
+    function handleSimulatedCall(command, speaker) {
+      document.getElementById('incoming-call-card').classList.add('hidden');
+      clearPendingAction();
+      if (command === 'answer') {
+        setEmotion('cheerful');
+        showToast(speaker ? '📞 Call Answered (Speaker ON)' : '📞 Call Answered');
+        speakText('कॉल कनेक्ट कर दिया है और स्पीकर ऑन है।');
+      } else {
+        setEmotion('caring');
+        showToast('📵 Call Declined');
+        speakText('कॉल काट दिया है। क्या मैं मम्मी को मैसेज भेज दूँ कि तुम थोड़ी देर में कॉल करोगे?');
+      }
+    }
+
+    // App Drawer & Quick Controls
+    function renderApps(filter = '') {
+      const grid = document.getElementById('apps-grid');
+      const filtered = INSTALLED_APPS.filter((a) =>
+        a.name.toLowerCase().includes(filter.toLowerCase())
+      );
+      grid.innerHTML = filtered
+        .map(
+          (app) => `
+        <button onclick="openAppAction('${app.name}')"
+          class="flex flex-col items-center gap-1.5 p-2.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 transition active:scale-95">
+          <div class="w-11 h-11 rounded-2xl ${app.color} border flex items-center justify-center text-xl shadow">
+            ${app.icon}
+          </div>
+          <span class="text-[11px] font-medium text-slate-200 truncate w-full text-center">${app.name}</span>
+        </button>
+      `
+        )
+        .join('');
+    }
+
+    function openAppDrawer() {
+      renderApps();
+      document.getElementById('app-drawer-modal').classList.remove('hidden');
+    }
+
+    function closeAppDrawer() {
+      document.getElementById('app-drawer-modal').classList.add('hidden');
+    }
+
+    function filterApps(val) {
+      renderApps(val);
+    }
+
+    function openAppAction(appName) {
+      closeAppDrawer();
+      if (appName === 'Settings') {
+        switchScreen('settings');
+        return;
+      }
+      setEmotion('cheerful');
+      showToast(`Launching ${appName}...`);
+      speakText(`लो जान, मैंने ${appName} खोल दिया है।`);
+    }
+
+    function toggleSystemTile(btn, name) {
+      const isActive = btn.classList.contains('active-tile');
+      if (isActive) {
+        btn.classList.remove('active-tile', 'bg-cyan-500/20', 'border-cyan-400/40', 'text-cyan-200');
+        btn.classList.add('bg-white/5', 'border-white/10', 'text-slate-300');
+        showToast(`${name} turned OFF`);
+      } else {
+        btn.classList.add('active-tile', 'bg-cyan-500/20', 'border-cyan-400/40', 'text-cyan-200');
+        btn.classList.remove('bg-white/5', 'border-white/10', 'text-slate-300');
+        showToast(`${name} turned ON`);
+      }
+    }
+
+    // Screen Switcher & LocalStorage Settings Persistence
+    function switchScreen(screenName) {
+      const home = document.getElementById('screen-home');
+      const settings = document.getElementById('screen-settings');
+      if (screenName === 'settings') {
+        home.classList.add('hidden');
+        settings.classList.remove('hidden');
+      } else {
+        settings.classList.add('hidden');
+        home.classList.remove('hidden');
+      }
+    }
+
+    function saveSettings() {
+      state.requireConfirmation = document.getElementById('cfg-confirm').checked;
+      try {
+        localStorage.setItem(
+          'aura_os_preview_settings',
+          JSON.stringify({
+            aiUrl: document.getElementById('cfg-ai-url').value,
+            aiModel: document.getElementById('cfg-ai-model').value,
+            affection: document.getElementById('cfg-affection').value,
+            persona: document.getElementById('cfg-persona').value,
+            elModel: document.getElementById('cfg-el-model').value,
+            requireConfirmation: state.requireConfirmation,
+          })
+        );
+      } catch (_) {}
+
+      showToast('✓ AURA AI & Voice Settings Saved');
+      switchScreen('home');
+      speakText('मेरी नई सेटिंग्स सेव हो गई हैं जान। अब मैं बिल्कुल तुम्हारे हिसाब से काम करूँगी।');
+    }
+
+    // Load saved settings if present
+    (function initSavedSettings() {
+      try {
+        const raw = localStorage.getItem('aura_os_preview_settings');
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed.aiUrl) document.getElementById('cfg-ai-url').value = parsed.aiUrl;
+        if (parsed.aiModel) document.getElementById('cfg-ai-model').value = parsed.aiModel;
+        if (parsed.affection) {
+          document.getElementById('cfg-affection').value = parsed.affection;
+          document.getElementById('affection-val').textContent = parsed.affection + '%';
+        }
+        if (parsed.persona) document.getElementById('cfg-persona').value = parsed.persona;
+        if (parsed.elModel) document.getElementById('cfg-el-model').value = parsed.elModel;
+        if (typeof parsed.requireConfirmation === 'boolean') {
+          state.requireConfirmation = parsed.requireConfirmation;
+          document.getElementById('cfg-confirm').checked = parsed.requireConfirmation;
+        }
+      } catch (_) {}
+    })();
+  </script>
+</body>
+</html>
