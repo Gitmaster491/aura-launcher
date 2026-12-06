@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -213,8 +213,9 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
           await _nativeChannel.invokeMethod<List<dynamic>>('getInstalledApps');
       if (apps != null && mounted) {
         setState(() {
-          _installedApps =
-              apps.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          _installedApps = apps
+              .map((dynamic e) => Map<String, dynamic>.from(e as Map))
+              .toList();
         });
       }
     } catch (_) {}
@@ -240,22 +241,23 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
 
   List<_RingShortcut> _buildRingItems() {
     if (_installedApps.isEmpty) return _fallbackRingApps;
-    final palette = [
-      const Color(0xFF00E5FF),
-      const Color(0xFF00FFA3),
-      const Color(0xFFFF8A00),
-      const Color(0xFF38BDF8),
-      const Color(0xFFF472B6),
-      const Color(0xFFFACC15),
-      const Color(0xFFA78BFA),
-      const Color(0xFF22D3EE),
+    const palette = <Color>[
+      Color(0xFF00E5FF),
+      Color(0xFF00FFA3),
+      Color(0xFFFF8A00),
+      Color(0xFF38BDF8),
+      Color(0xFFF472B6),
+      Color(0xFFFACC15),
+      Color(0xFFA78BFA),
+      Color(0xFF22D3EE),
     ];
     final count = math.min(8, _installedApps.length);
-    return List.generate(count, (i) {
+    return List<_RingShortcut>.generate(count, (int i) {
       final app = _installedApps[i];
       final rawLabel = (app['label'] ?? 'APP').toString().trim();
-      final shortLabel =
-          rawLabel.length > 7 ? rawLabel.substring(0, 7).toUpperCase() : rawLabel.toUpperCase();
+      final shortLabel = rawLabel.length > 7
+          ? rawLabel.substring(0, 7).toUpperCase()
+          : rawLabel.toUpperCase();
       return _RingShortcut(
         label: shortLabel,
         icon: Icons.android_rounded,
@@ -287,32 +289,41 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
     });
 
     try {
-      final url = Uri.parse(
+      final uri = Uri.parse(
         'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$_apiKey',
       );
-      final res = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'contents': [
-            {
-              'parts': [
-                {
-                  'text':
-                      'You are AURA, a futuristic JARVIS-style AI launcher assistant. Reply concisely and clearly in Hindi matching the user style. User command: $trimmed'
-                }
-              ]
-            }
-          ]
-        }),
-      );
+      final client = HttpClient();
+      final req = await client.postUrl(uri);
+      req.headers.set('Content-Type', 'application/json');
+      req.write(jsonEncode(<String, dynamic>{
+        'contents': >[
+          <String, dynamic>{
+            'parts': >[
+              <String, dynamic>{
+                'text':
+                    'You are AURA, a futuristic JARVIS-style AI launcher assistant. Reply concisely and clearly in Hindi matching the user style. User command: $trimmed'
+              }
+            ]
+          }
+        ]
+      }));
+      final resp = await req.close();
+      final bodyStr = await resp.transform(utf8.decoder).join();
+      client.close();
 
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(bodyStr) as Map<String, dynamic>;
         final candidates = data['candidates'] as List<dynamic>?;
-        final content = candidates?.first?['content'] as Map<String, dynamic>?;
+        final firstCandidate =
+            (candidates != null && candidates.isNotEmpty)
+                ? candidates.first as Map<String, dynamic>?
+                : null;
+        final content = firstCandidate?['content'] as Map<String, dynamic>?;
         final parts = content?['parts'] as List<dynamic>?;
-        final replyText = parts?.first?['text']?.toString() ?? 'कोई उत्तर नहीं मिला।';
+        final firstPart = (parts != null && parts.isNotEmpty)
+            ? parts.first as Map<String, dynamic>?
+            : null;
+        final replyText = firstPart?['text']?.toString() ?? 'कोई उत्तर नहीं मिला।';
         if (mounted) {
           setState(() {
             _lastReply = replyText.trim();
@@ -324,9 +335,9 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
         if (mounted) {
           setState(() {
             _lastReply =
-                'API त्रुटि (${res.statusCode}): कृपया अपनी Gemini API Key जांचें।';
+                'API त्रुटि (${resp.statusCode}): कृपया अपनी Gemini API Key जांचें।';
             _accentColor = const Color(0xFFFF3D57);
-            _statusText = 'API ERROR ${res.statusCode}';
+            _statusText = 'API ERROR ${resp.statusCode}';
           });
         }
       }
@@ -347,7 +358,7 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
     final ctrl = TextEditingController(text: _apiKey);
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (BuildContext ctx) => AlertDialog(
         backgroundColor: const Color(0xFF081224),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
@@ -423,10 +434,10 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setModalState) {
-          final categories = ['ALL', 'SOCIAL', 'MEDIA', 'TOOLS'];
-          final filtered = _installedApps.where((app) {
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setModalState) {
+          const categories = <String>['ALL', 'SOCIAL', 'MEDIA', 'TOOLS'];
+          final filtered = _installedApps.where((Map<String, dynamic> app) {
             if (_selectedCategory == 'ALL') return true;
             final name = (app['label'] ?? '').toString().toLowerCase();
             if (_selectedCategory == 'SOCIAL') {
@@ -454,7 +465,7 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
             expand: false,
             initialChildSize: 0.78,
             maxChildSize: 0.92,
-            builder: (_, controller) => Column(
+            builder: (BuildContext _, ScrollController controller) => Column(
               children: [
                 const SizedBox(height: 10),
                 Container(
@@ -475,7 +486,7 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Row(
-                    children: categories.map((cat) {
+                    children: categories.map((String cat) {
                       final active = _selectedCategory == cat;
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
@@ -511,7 +522,7 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
                             childAspectRatio: 0.82,
                           ),
                           itemCount: filtered.length,
-                          itemBuilder: (_, idx) {
+                          itemBuilder: (BuildContext _, int idx) {
                             final app = filtered[idx];
                             final label = (app['label'] ?? 'App').toString();
                             final pkg = (app['packageName'] ?? '').toString();
@@ -582,7 +593,7 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
           gradient: RadialGradient(
             center: Alignment(0, -0.1),
             radius: 1.15,
-            colors: [Color(0xFF091B36), Color(0xFF030711)],
+            colors: <Color>[Color(0xFF091B36), Color(0xFF030711)],
           ),
         ),
         child: SafeArea(
@@ -647,7 +658,6 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
                 ),
               ),
 
-              // Central Animated AURA Orb + Circular App Icon Ring
               Expanded(
                 flex: 6,
                 child: Center(
@@ -655,8 +665,9 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
                     width: stageSize,
                     height: stageSize,
                     child: AnimatedBuilder(
-                      animation: Listenable.merge([_spinController, _pulseController]),
-                      builder: (_, __) {
+                      animation:
+                          Listenable.merge(<Listenable>[_spinController, _pulseController]),
+                      builder: (BuildContext _, Widget? __) {
                         final baseAngle = _spinController.value * 2 * math.pi;
                         return Stack(
                           alignment: Alignment.center,
@@ -670,10 +681,10 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
                                 ringRadius: ringRadius,
                               ),
                             ),
-                            ...List.generate(ringItems.length, (i) {
+                            ...List<Widget>.generate(ringItems.length, (int i) {
                               final item = ringItems[i];
-                              final theta =
-                                  baseAngle + (2 * math.pi * i / ringItems.length);
+                              final theta = baseAngle +
+                                  (2 * math.pi * i / ringItems.length);
                               final dx = ringRadius * math.cos(theta);
                               final dy = ringRadius * math.sin(theta);
 
@@ -927,21 +938,18 @@ class _JarvisHudPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
 
-    // Circular orbit track where app icons sit
     final orbitPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4
       ..color = color.withOpacity(0.32);
     canvas.drawCircle(center, ringRadius, orbitPaint);
 
-    // Outer pulsing ring
     final outerPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6
       ..color = color.withOpacity(0.22 + pulse * 0.25);
     canvas.drawCircle(center, ringRadius + 18 + (pulse * 3), outerPaint);
 
-    // Inner rotating arcs around AURA orb
     final arcPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3.0
