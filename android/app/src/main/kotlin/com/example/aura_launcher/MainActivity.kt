@@ -4,6 +4,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import java.util.ArrayList
+import java.util.HashMap
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -53,7 +55,7 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun fetchInstalledApps(): List> {
+    private fun fetchInstalledApps(): ArrayList {
         val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
         }
@@ -67,19 +69,35 @@ class MainActivity : FlutterActivity() {
             packageManager.queryIntentActivities(mainIntent, 0)
         }
 
-        val list = mutableListOf>()
+        val list = ArrayList()
         for (info in resolveInfos) {
             val pkg = info.activityInfo?.packageName ?: continue
             if (pkg == packageName) continue
             val label = info.loadLabel(packageManager)?.toString() ?: pkg
-            list.add(
-                mapOf(
-                    "label" to label,
-                    "packageName" to pkg
-                )
-            )
+            val item = HashMap()
+            item.put("label", label)
+            item.put("packageName", pkg)
+            list.add(item)
         }
-        list.sortBy { it["label"]?.lowercase() ?: "" }
+
+        var i = 0
+        while (i < list.size) {
+            var j = i + 1
+            while (j < list.size) {
+                val m1 = list[i] as HashMap
+                val m2 = list[j] as HashMap
+                val s1 = (m1.get("label") ?: "").toString().lowercase()
+                val s2 = (m2.get("label") ?: "").toString().lowercase()
+                if (s1 > s2) {
+                    val tmp = list[i]
+                    list[i] = list[j]
+                    list[j] = tmp
+                }
+                j += 1
+            }
+            i += 1
+        }
+
         return list
     }
 }
