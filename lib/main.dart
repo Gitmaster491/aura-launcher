@@ -37,20 +37,12 @@ class AuraSciFiLauncherApp extends StatelessWidget {
 }
 
 class LocalKeyStore {
-  static const MethodChannel _channel = MethodChannel('aura/native');
   static const MethodChannel _prefsChannel =
       MethodChannel('plugins.flutter.io/shared_preferences');
   static String? _cachedKey;
 
   static Future<String> loadApiKey() async {
     if (_cachedKey != null) return _cachedKey!;
-    try {
-      final nativeVal = await _channel.invokeMethod('getApiKey');
-      if (nativeVal != null && nativeVal.toString().trim().isNotEmpty) {
-        _cachedKey = nativeVal.toString().trim();
-        return _cachedKey!;
-      }
-    } catch (_) {}
     try {
       final allPrefs = await _prefsChannel.invokeMethod('getAll');
       if (allPrefs is Map) {
@@ -68,19 +60,15 @@ class LocalKeyStore {
   static Future<bool> saveApiKey(String key) async {
     final clean = key.trim();
     _cachedKey = clean;
-    var saved = false;
-    try {
-      await _channel.invokeMethod('setApiKey', {'key': clean});
-      saved = true;
-    } catch (_) {}
     try {
       final ok = await _prefsChannel.invokeMethod(
         'setString',
         {'key': 'flutter.gemini_api_key', 'value': clean},
       );
-      if (ok == true) saved = true;
-    } catch (_) {}
-    return saved || _cachedKey == clean;
+      return ok == true || _cachedKey == clean;
+    } catch (_) {
+      return _cachedKey == clean;
+    }
   }
 }
 
@@ -215,12 +203,24 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
           _installedApps = apps
               .map((e) => e is Map ? Map.from(e) : {'label': e.toString()})
               .toList();
+          if (_installedApps.isNotEmpty) {
+            _lastReply =
+                '${_installedApps.length} ऐप्स लोड हो गए हैं। रिंग या ALL APPS से खोलें।';
+          }
         });
       }
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        setState(() => _lastReply = 'ऐप सूची लोड नहीं हो सकी: $e');
+      }
+    }
   }
 
   Future<void> _openApp(String packageName, {String label = 'App'}) async {
+    if (packageName.isEmpty) {
+      setState(() => _lastReply = '$label का पैकेज नाम उपलब्ध नहीं है।');
+      return;
+    }
     try {
       await _nativeChannel
           .invokeMethod('launchApp', {'packageName': packageName});
@@ -275,7 +275,7 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
       setState(() {
         _accentColor = const Color(0xFFFF8A00);
         _statusText = 'API KEY MISSING';
-        _lastReply = 'पहले CONFIG / Settings में अपनी Gemini API Key सेव करें।';
+        _lastReply = 'पहले API KEY बटन से अपनी Gemini API Key सेव करें।';
       });
       _openApiKeyDialog();
       return;
@@ -287,69 +287,83 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
       _statusText = 'PROCESSING NEURAL QUERY...';
     });
 
-    try {
-      final uri = Uri.parse(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$_apiKey',
-      );
-      final client = HttpClient();
-      final req = await client.postUrl(uri);
-      req.headers.set('Content-Type', 'application/json');
-      req.write(jsonEncode({
-        'contents': [
-          {
-            'parts': [
-              {
-                'text':
-                    'You are AURA, a futuristic JARVIS-style AI launcher assistant. Reply concisely and clearly in Hindi matching the user style. User command: $trimmed'
-              }
-            ]
-          }
-        ]
-      }));
-      final resp = await req.close();
-      final bodyStr = await resp.transform(utf8.decoder).join();
-      client.close();
+    final models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    var succeeded = false;
+    var lastErrorMsg = '';
 
-      if (resp.statusCode == 200) {
-        final data = jsonDecode(bodyStr);
-        var replyText = 'कोई उत्तर नहीं मिला।';
-        if (data is Map && data['candidates'] is List && data['candidates'].isNotEmpty) {
-          final firstCand = data['candidates'][0];
-          if (firstCand is Map && firstCand['content'] is Map) {
-            final parts = firstCand['content']['parts'];
-            if (parts is List && parts.isNotEmpty && parts[0] is Map) {
-              replyText = (parts[0]['text'] ?? replyText).toString();
+    for (final model in models) {
+      try {
+        final uri = Uri.https(
+          'generativelanguage.googleapis.com',
+          '/v1beta/models/$model:generateContent',
+          {'key': _apiKey},
+        );
+        final payload = jsonEncode({
+          'contents': [
+            {
+              'parts': [
+                {
+                  'text':
+                      'You are AURA, a futuristic JARVIS-style AI launcher assistant. Reply concisely and clearly in Hindi matching the user style. User command: $trimmed'
+                }
+              ]
+            }
+          ]
+        });
+        final bytes = utf8.encode(payload);
+
+        final client = HttpClient();
+        final req = await client.postUrl(uri);
+        req.headers.set(
+            HttpHeaders.contentTypeHeader, 'application/json; charset=UTF-8');
+        req.headers
+            .set(HttpHeaders.contentLengthHeader, bytes.length.toString());
+        req.add(bytes);
+        final resp = await req.close();
+        final bodyStr = await resp.transform(utf8.decoder).join();
+        client.close();
+
+        if (resp.statusCode == 200) {
+          final data = jsonDecode(bodyStr);
+          var replyText = 'कोई उत्तर नहीं मिला।';
+          if (data is Map &&
+              data['candidates'] is List &&
+              data['candidates'].isNotEmpty) {
+            final firstCand = data['candidates'][0];
+            if (firstCand is Map && firstCand['content'] is Map) {
+              final parts = firstCand['content']['parts'];
+              if (parts is List && parts.isNotEmpty && parts[0] is Map) {
+                replyText = (parts[0]['text'] ?? replyText).toString();
+              }
             }
           }
+          if (mounted) {
+            setState(() {
+              _lastReply = replyText.trim();
+              _accentColor = const Color(0xFF00E5FF);
+              _statusText = 'AURA CORE ONLINE // $model';
+            });
+          }
+          succeeded = true;
+          break;
+        } else {
+          lastErrorMsg = 'HTTP ${resp.statusCode} ($model)';
         }
-        if (mounted) {
-          setState(() {
-            _lastReply = replyText.trim();
-            _accentColor = const Color(0xFF00E5FF);
-            _statusText = 'AURA CORE ONLINE // READY';
-          });
-        }
-      } else {
-        if (mounted) {
-          setState(() {
-            _lastReply =
-                'API त्रुटि (${resp.statusCode}): कृपया अपनी Gemini API Key जांचें।';
-            _accentColor = const Color(0xFFFF3D57);
-            _statusText = 'API ERROR ${resp.statusCode}';
-          });
-        }
+      } catch (e) {
+        lastErrorMsg = e.toString();
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _lastReply = 'नेटवर्क त्रुटि: $e';
-          _accentColor = const Color(0xFFFF3D57);
-          _statusText = 'NETWORK OFFLINE';
-        });
-      }
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
     }
+
+    if (!succeeded && mounted) {
+      setState(() {
+        _lastReply =
+            'API त्रुटि: $lastErrorMsg — कृपया API Key या नेटवर्क जांचें।';
+        _accentColor = const Color(0xFFFF3D57);
+        _statusText = 'API ERROR';
+      });
+    }
+
+    if (mounted) setState(() => _isLoading = false);
   }
 
   void _openApiKeyDialog() {
@@ -392,7 +406,8 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('CANCEL', style: TextStyle(color: Colors.white60)),
+            child:
+                const Text('CANCEL', style: TextStyle(color: Colors.white60)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -424,6 +439,7 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
   }
 
   void _openAppsDrawer({String initialFilter = 'ALL'}) {
+    _loadApps();
     setState(() => _selectedCategory = initialFilter);
     showModalBottomSheet(
       context: context,
@@ -443,14 +459,17 @@ class _JarvisHomeScreenState extends State<JarvisHomeScreen>
                   name.contains('insta') ||
                   name.contains('face') ||
                   name.contains('tele') ||
-                  name.contains('you');
+                  name.contains('you') ||
+                  name.contains('tik') ||
+                  name.contains('snap');
             }
             if (_selectedCategory == 'MEDIA') {
               return name.contains('music') ||
                   name.contains('video') ||
                   name.contains('camera') ||
                   name.contains('gallery') ||
-                  name.contains('photo');
+                  name.contains('photo') ||
+                  name.contains('player');
             }
             return name.contains('set') ||
                 name.contains('file') ||
